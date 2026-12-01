@@ -725,6 +725,7 @@ let editingTaskId = ''
 let confirmDeleteId = ''
 let clearArmed = false
 let clearArmTimer = null
+let taskBackdropDown = false
 let todayStamp = todayKey()
 let dayTimer = null
 function ensureToday() {
@@ -1612,6 +1613,14 @@ el.langBtn.addEventListener('click', () => setLang(lang === 'zh' ? 'en' : 'zh'))
 /* ---------- 今日待办事件 ---------- */
 el.chipTasks.addEventListener('click', tasksOpen)
 el.taskClose.addEventListener('click', tasksClose)
+// 点击今日待办卡片外的遮罩区域关闭；卡片内点击不触发
+el.taskPanel.addEventListener('pointerdown', e => { taskBackdropDown = e.target === el.taskPanel })
+el.taskPanel.addEventListener('pointerup', e => {
+  const close = taskBackdropDown && e.target === el.taskPanel
+  taskBackdropDown = false
+  if (close) tasksClose()
+})
+el.taskPanel.addEventListener('pointercancel', () => { taskBackdropDown = false })
 el.taskAdd.addEventListener('click', addTask)
 el.taskTitle.addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229) return
