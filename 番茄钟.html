@@ -218,6 +218,10 @@ footer{text-align:center;font-size:12px;color:var(--muted)}
   transition:border-color .2s,color .2s,opacity .2s;
 }
 .task-clear:hover{border-color:var(--accent);color:var(--accent)}
+.task-clear.armed{
+  border-color:var(--accent);color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 12%,transparent);
+}
 .task-clear:disabled{opacity:.4;cursor:default}
 .task-clear:disabled:hover{border-color:var(--line);color:var(--muted)}
 .task-add{display:flex;gap:8px;align-items:center}
@@ -252,6 +256,12 @@ footer{text-align:center;font-size:12px;color:var(--muted)}
 }
 .task-item .t-icon:hover{color:var(--accent);border-color:var(--accent)}
 .task-item.editing{background:var(--soft)}
+.task-item.deleting{background:color-mix(in srgb,var(--accent) 10%,var(--soft))}
+.task-delete-msg{
+  flex:1;min-width:0;font-size:13px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+.task-item .t-icon.danger{color:#e5484d;border-color:#e5484d}
 .task-edit-title{
   flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid var(--accent);
   background:var(--card);color:var(--text);font-size:13px;outline:none;
@@ -480,6 +490,7 @@ const I18N = {
     taskPickTitle: '点击设为当前任务', taskDoneTitle: '已完成', taskUndoneTitle: '恢复未完成',
     taskMarkDone: '标记完成', taskDeleteTitle: '删除任务',
     taskEditTitle: '编辑任务', taskSave: '保存', taskCancel: '取消', taskUpdated: '任务已更新',
+    deletePrompt: '删除「{title}」？', deleteConfirmBtn: '删除', taskDeleted: '任务已删除', clearArmed: '确认清空？',
     taskSummary: '未完成 {open} 项 · 已投入 {spent} 个番茄 · 预计还需 {left} 个',
     allDone: '今日任务已全部完成 🎉',
     tooManyEst: '超过 7 个番茄的任务，建议拆成小任务',
@@ -564,6 +575,7 @@ const I18N = {
     taskPickTitle: 'Set as current task', taskDoneTitle: 'Done', taskUndoneTitle: 'Mark as not done',
     taskMarkDone: 'Mark done', taskDeleteTitle: 'Delete task',
     taskEditTitle: 'Edit task', taskSave: 'Save', taskCancel: 'Cancel', taskUpdated: 'Task updated',
+    deletePrompt: 'Delete "{title}"?', deleteConfirmBtn: 'Delete', taskDeleted: 'Task deleted', clearArmed: 'Confirm clear?',
     taskSummary: '{open} open · 🍅 spent {spent} · {left} more estimated',
     allDone: "All of today's tasks are done 🎉",
     tooManyEst: 'Split tasks that need more than 7 pomodoros',
@@ -710,6 +722,9 @@ if (activeTaskId && !activeTask()) {
 }
 let sessionTaskId = activeTaskId // 本轮专注归属的任务；中途勾完成也不改变本轮归属
 let editingTaskId = ''
+let confirmDeleteId = ''
+let clearArmed = false
+let clearArmTimer = null
 let todayStamp = todayKey()
 let dayTimer = null
 function ensureToday() {
@@ -726,6 +741,8 @@ function ensureToday() {
   }
   if (sessionTaskId && !tasksDoc.items.some(task => task.id === sessionTaskId)) sessionTaskId = ''
   if (editingTaskId && !tasksDoc.items.some(task => task.id === editingTaskId)) editingTaskId = ''
+  confirmDeleteId = ''
+  disarmClear()
   renderTaskNow()
   renderTaskList()
   if (!el.statsPanel.hidden) renderStats()
@@ -1022,7 +1039,10 @@ function renderTaskNow() {
 }
 function renderTaskList() {
   el.taskDate.textContent = t('tasksDate', { date: formatToday() })
+  if (!tasksDoc.items.length) clearArmed = false
   el.taskClear.disabled = tasksDoc.items.length === 0
+  el.taskClear.textContent = clearArmed ? t('clearArmed') : t('taskClear')
+  el.taskClear.classList.toggle('armed', clearArmed && tasksDoc.items.length > 0)
   el.taskList.innerHTML = ''
   const items = tasksDoc.items.slice().sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0))
   if (!items.length) {
@@ -1032,6 +1052,27 @@ function renderTaskList() {
     el.taskList.appendChild(empty)
   }
   items.forEach(task => {
+    if (task.id === confirmDeleteId) {
+      const row = document.createElement('div')
+      row.className = 'task-item deleting'
+      row.dataset.id = task.id
+      const msg = document.createElement('span')
+      msg.className = 'task-delete-msg'
+      msg.textContent = t('deletePrompt', { title: task.title })
+      const yesBtn = document.createElement('button')
+      yesBtn.className = 't-icon danger'
+      yesBtn.dataset.act = 'confirm-del'
+      yesBtn.title = t('deleteConfirmBtn')
+      yesBtn.textContent = '✓'
+      const noBtn = document.createElement('button')
+      noBtn.className = 't-icon'
+      noBtn.dataset.act = 'cancel-del'
+      noBtn.title = t('taskCancel')
+      noBtn.textContent = '✕'
+      row.append(msg, yesBtn, noBtn)
+      el.taskList.appendChild(row)
+      return
+    }
     if (task.id === editingTaskId) {
       const row = document.createElement('div')
       row.className = 'task-item editing'
@@ -1101,6 +1142,8 @@ function renderTaskList() {
     : (tasksDoc.items.length ? t('allDone') : '')
 }
 function assignActiveTask(id) {
+  disarmClear()
+  confirmDeleteId = ''
   activeTaskId = id || ''
   try {
     if (activeTaskId) localStorage.setItem('pomo.activeTask', activeTaskId)
@@ -1113,6 +1156,8 @@ function assignActiveTask(id) {
 }
 function setActiveTask(id) { assignActiveTask(activeTaskId === id ? '' : id) }
 function addTask() {
+  disarmClear()
+  confirmDeleteId = ''
   ensureToday()
   const title = el.taskTitle.value.trim().slice(0, 40)
   if (!title) { el.taskTitle.focus(); return }
@@ -1131,6 +1176,7 @@ function addTask() {
   el.taskTitle.focus()
 }
 function taskSetDone(task, done) {
+  disarmClear()
   let keepSession = false
   task.done = done
   if (done && activeTaskId === task.id) {
@@ -1147,9 +1193,15 @@ function taskSetDone(task, done) {
     else toast(t(task.pomos >= task.est ? 'taskDoneAtEst' : 'taskDoneReview'))
   }
 }
-function taskDelete(task) {
-  if (!confirm(t('deleteConfirm', { title: task.title }))) return
+function askDeleteTask(task) {
+  disarmClear()
+  editingTaskId = ''
+  confirmDeleteId = task.id
+  renderTaskList()
+}
+function deleteTaskNow(task) {
   tasksDoc.items = tasksDoc.items.filter(x => x.id !== task.id)
+  if (confirmDeleteId === task.id) confirmDeleteId = ''
   if (editingTaskId === task.id) editingTaskId = ''
   if (activeTaskId === task.id) {
     activeTaskId = ''
@@ -1159,8 +1211,12 @@ function taskDelete(task) {
   saveTasks()
   renderTaskNow()
   renderTaskList()
+  el.taskTitle.focus()
+  toast(t('taskDeleted'))
 }
 function beginTaskEdit(id) {
+  disarmClear()
+  confirmDeleteId = ''
   editingTaskId = id
   renderTaskList()
   const input = el.taskList.querySelector('.task-edit-title')
@@ -1191,33 +1247,50 @@ function cancelTaskEdit() {
   editingTaskId = ''
   renderTaskList()
 }
-function clearTodayTasks() {
+function disarmClear() {
+  clearArmed = false
+  if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null }
+}
+function onClearButton() {
   ensureToday()
   const n = tasksDoc.items.length
   if (!n) return
-  const key = focusInProgress() ? 'clearConfirmRunning' : 'clearConfirm'
-  if (!confirm(t(key, { n: n }))) return
+  if (!clearArmed) {
+    clearArmed = true
+    clearTimeout(clearArmTimer)
+    clearArmTimer = setTimeout(() => { clearArmed = false; renderTaskList() }, 3000)
+    renderTaskList()
+    return
+  }
+  disarmClear()
   tasksDoc.items = []
   editingTaskId = ''
+  confirmDeleteId = ''
   activeTaskId = ''
   sessionTaskId = ''
   try { localStorage.removeItem('pomo.activeTask') } catch (e) {}
   saveTasks()
   renderTaskNow()
   renderTaskList()
+  el.taskTitle.focus()
   toast(t('clearedToast'))
 }
 function tasksOpen() {
   ensureToday()
   el.taskPanel.hidden = false
+  confirmDeleteId = ''
+  disarmClear()
   renderTaskList()
   renderTaskNow()
-  // 打开后直接聚焦输入框；首次打开窗口时也能马上开始输入
-  setTimeout(() => {
-    if (!el.taskPanel.hidden && !editingTaskId) el.taskTitle.focus()
-  }, 80)
+  // 立即聚焦，避免刚打开就输入时丢掉前几个字
+  el.taskTitle.focus()
 }
-function tasksClose() { el.taskPanel.hidden = true }
+function tasksClose() {
+  el.taskPanel.hidden = true
+  editingTaskId = ''
+  confirmDeleteId = ''
+  disarmClear()
+}
 function renderInterrupts() {
   el.cntInner.textContent = sessionInner
   el.cntOuter.textContent = sessionOuter
@@ -1566,7 +1639,13 @@ el.taskList.addEventListener('click', e => {
   } else if (btn.dataset.act === 'cancel') {
     cancelTaskEdit()
   } else if (btn.dataset.act === 'del') {
-    taskDelete(task)
+    askDeleteTask(task)
+  } else if (btn.dataset.act === 'confirm-del') {
+    deleteTaskNow(task)
+  } else if (btn.dataset.act === 'cancel-del') {
+    confirmDeleteId = ''
+    renderTaskList()
+    el.taskTitle.focus()
   }
 })
 el.taskList.addEventListener('keydown', e => {
@@ -1575,7 +1654,7 @@ el.taskList.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); cancelTaskEdit() }
   else if (e.key === 'Enter') { e.preventDefault(); saveTaskEdit() }
 })
-el.taskClear.addEventListener('click', clearTodayTasks)
+el.taskClear.addEventListener('click', onClearButton)
 el.taskNow.addEventListener('click', () => {
   if (schulte.open) { toast(t('closeSchulteFirst')); return }
   if (!el.statsPanel.hidden) statsClose()
