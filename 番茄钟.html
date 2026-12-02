@@ -112,6 +112,18 @@ h1{font-size:21px;font-weight:700;white-space:nowrap}
   width:52px;padding:5px 4px;text-align:center;border-radius:8px;
   border:1px solid var(--line);background:transparent;color:var(--text);font-size:13px;
 }
+.num-field{position:relative;display:inline-flex;align-items:center;flex:none}
+.num-field > input{padding-right:18px}
+.num-steps{
+  position:absolute;right:1px;top:1px;bottom:1px;width:15px;
+  display:flex;flex-direction:column;justify-content:center;pointer-events:none;
+}
+.num-step{
+  pointer-events:auto;flex:1;display:flex;align-items:center;justify-content:center;
+  padding:0;border:0;background:transparent;color:var(--muted);font-size:9px;
+  line-height:1;cursor:pointer;border-radius:4px;
+}
+.num-step:hover{background:var(--soft);color:var(--accent)}
 .tasknow{
   text-align:center;font-size:13px;line-height:1.5;color:var(--muted);
   cursor:pointer;min-height:20px;
@@ -320,9 +332,9 @@ footer{text-align:center;font-size:12px;color:var(--muted)}
     <button id="chipStats" class="chip" title="专注统计与数据备份" data-i18n="statsChip" data-i18n-title="statsChipTitle">📊 统计</button>
   </div>
   <div class="durations">
-    <label><span data-i18n="durationFocus">专注</span> <input type="text" inputmode="numeric" maxlength="3" pattern="[0-9]*" id="dFocus"> <span data-i18n="minutesShort">分</span></label>
-    <label><span data-i18n="durationShort">短休</span> <input type="text" inputmode="numeric" maxlength="3" pattern="[0-9]*" id="dShort"> <span data-i18n="minutesShort">分</span></label>
-    <label><span data-i18n="durationLong">长休</span> <input type="text" inputmode="numeric" maxlength="3" pattern="[0-9]*" id="dLong"> <span data-i18n="minutesShort">分</span></label>
+    <label><span data-i18n="durationFocus">专注</span> <span class="num-field"><input type="text" inputmode="numeric" maxlength="3" pattern="[0-9]*" id="dFocus"><span class="num-steps"><button type="button" class="num-step" data-step="1" title="+1">▲</button><button type="button" class="num-step" data-step="-1" title="-1">▼</button></span></span> <span data-i18n="minutesShort">分</span></label>
+    <label><span data-i18n="durationShort">短休</span> <span class="num-field"><input type="text" inputmode="numeric" maxlength="3" pattern="[0-9]*" id="dShort"><span class="num-steps"><button type="button" class="num-step" data-step="1" title="+1">▲</button><button type="button" class="num-step" data-step="-1" title="-1">▼</button></span></span> <span data-i18n="minutesShort">分</span></label>
+    <label><span data-i18n="durationLong">长休</span> <span class="num-field"><input type="text" inputmode="numeric" maxlength="3" pattern="[0-9]*" id="dLong"><span class="num-steps"><button type="button" class="num-step" data-step="1" title="+1">▲</button><button type="button" class="num-step" data-step="-1" title="-1">▼</button></span></span> <span data-i18n="minutesShort">分</span></label>
   </div>
   <footer data-i18n="footerHint">空格 开始/暂停 · R 重置 · S 跳过 · F 全屏</footer>
 </div>
@@ -888,6 +900,26 @@ function cleanDigits(input, maxLen) {
     .replace(/[^0-9]/g, '')
     .slice(0, maxLen)
   if (v !== input.value) input.value = v
+}
+function stepNumber(input, delta) {
+  const isTaskEst = input === el.taskEst || input.classList.contains('task-edit-est')
+  const max = input === el.dFocus ? 180 : (isTaskEst ? 7 : 60)
+  let v = parseInt(input.value, 10)
+  if (isNaN(v)) v = 1
+  v = Math.max(1, Math.min(max, v + delta))
+  input.value = v
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  input.focus({ preventScroll: true })
+}
+function bindStepKeys(input) {
+  input.addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229) return
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      stepNumber(input, e.key === 'ArrowUp' ? 1 : -1)
+    }
+  })
 }
 function switchTo(m) {
   mode = m
@@ -1664,6 +1696,13 @@ el.taskList.addEventListener('keydown', e => {
   else if (e.key === 'Enter') { e.preventDefault(); saveTaskEdit() }
 })
 el.taskClear.addEventListener('click', onClearButton)
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.num-step')
+  if (!btn) return
+  const field = btn.closest('.num-field')
+  const input = field && field.querySelector('input')
+  if (input) stepNumber(input, parseInt(btn.dataset.step, 10) || 0)
+})
 el.taskNow.addEventListener('click', () => {
   if (schulte.open) { toast(t('closeSchulteFirst')); return }
   if (!el.statsPanel.hidden) statsClose()
@@ -1735,6 +1774,9 @@ bindDur(el.dLong, 'long')
 ;[el.dFocus, el.dShort, el.dLong, el.taskEst].forEach(input => {
   input.addEventListener('input', e => { if (!e.isComposing) cleanDigits(input, input === el.taskEst ? 2 : 3) })
 })
+bindStepKeys(el.dFocus)
+bindStepKeys(el.dShort)
+bindStepKeys(el.dLong)
 try { el.goal.value = localStorage.getItem('pomo.goal') || '' } catch (e) {}
 el.goal.addEventListener('input', () => {
   try { localStorage.setItem('pomo.goal', el.goal.value) } catch (e) {}
