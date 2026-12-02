@@ -113,11 +113,16 @@ h1{font-size:21px;font-weight:700;white-space:nowrap}
   border:1px solid var(--line);background:transparent;color:var(--text);font-size:13px;
 }
 .num-field{position:relative;display:inline-flex;align-items:center;flex:none}
-.num-field > input{padding-right:18px}
+.num-field > input{padding-right:4px;transition:padding-right .15s ease}
+.num-field:hover > input,
+.num-field:focus-within > input{padding-right:18px}
 .num-steps{
   position:absolute;right:1px;top:1px;bottom:1px;width:15px;
   display:flex;flex-direction:column;justify-content:center;pointer-events:none;
+  opacity:0;transition:opacity .15s ease;
 }
+.num-field:hover .num-steps,
+.num-field:focus-within .num-steps{opacity:1}
 .num-step{
   pointer-events:auto;flex:1;display:flex;align-items:center;justify-content:center;
   padding:0;border:0;background:transparent;color:var(--muted);font-size:9px;
