@@ -742,7 +742,6 @@ let editingTaskId = ''
 let confirmDeleteId = ''
 let clearArmed = false
 let clearArmTimer = null
-let taskBackdropDown = false
 let todayStamp = todayKey()
 let dayTimer = null
 function ensureToday() {
@@ -1329,6 +1328,17 @@ function tasksClose() {
   confirmDeleteId = ''
   disarmClear()
 }
+function bindBackdropClose(overlay, close) {
+  // 只在遮罩上按下并松开才关闭；卡片内点击、或从卡片拖到外面都不关闭
+  let down = false
+  overlay.addEventListener('pointerdown', e => { down = e.target === overlay })
+  overlay.addEventListener('pointerup', e => {
+    const shouldClose = down && e.target === overlay
+    down = false
+    if (shouldClose) close()
+  })
+  overlay.addEventListener('pointercancel', () => { down = false })
+}
 function renderInterrupts() {
   el.cntInner.textContent = sessionInner
   el.cntOuter.textContent = sessionOuter
@@ -1487,6 +1497,7 @@ el.sGo.addEventListener('click', () => {
   if (go) start(true)
 })
 el.sClose.addEventListener('click', sClose)
+bindBackdropClose(el.schulte, sClose)
 el.sAuto.addEventListener('change', () => {
   settings.schulte = el.sAuto.checked
   save('pomo.settings', settings)
@@ -1643,6 +1654,7 @@ function applyLang() {
 
 el.chipStats.addEventListener('click', statsOpen)
 el.statsClose.addEventListener('click', statsClose)
+bindBackdropClose(el.statsPanel, statsClose)
 el.statsExport.addEventListener('click', statsExport)
 el.statsImport.addEventListener('click', statsImport)
 el.langBtn.addEventListener('click', () => setLang(lang === 'zh' ? 'en' : 'zh'))
@@ -1650,14 +1662,7 @@ el.langBtn.addEventListener('click', () => setLang(lang === 'zh' ? 'en' : 'zh'))
 /* ---------- 今日待办事件 ---------- */
 el.chipTasks.addEventListener('click', tasksOpen)
 el.taskClose.addEventListener('click', tasksClose)
-// 点击今日待办卡片外的遮罩区域关闭；卡片内点击不触发
-el.taskPanel.addEventListener('pointerdown', e => { taskBackdropDown = e.target === el.taskPanel })
-el.taskPanel.addEventListener('pointerup', e => {
-  const close = taskBackdropDown && e.target === el.taskPanel
-  taskBackdropDown = false
-  if (close) tasksClose()
-})
-el.taskPanel.addEventListener('pointercancel', () => { taskBackdropDown = false })
+bindBackdropClose(el.taskPanel, tasksClose)
 el.taskAdd.addEventListener('click', addTask)
 el.taskTitle.addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229) return
