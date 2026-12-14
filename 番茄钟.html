@@ -134,7 +134,7 @@ h1{font-size:21px;font-weight:700;white-space:nowrap}
   cursor:pointer;min-height:20px;
 }
 .tasknow b{color:var(--text)}
-.tasknow .over{color:#e8a13c}
+.tasknow .under{color:#e8a13c}
 .tasknow:hover{color:var(--accent)}
 .interrupts{display:flex;justify-content:center;gap:8px}
 .it-btn{
@@ -265,7 +265,7 @@ footer{text-align:center;font-size:12px;color:var(--muted)}
 }
 .task-pick .t-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task-pick .t-meta{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-.task-pick .t-meta.over{color:#e8a13c}
+.task-pick .t-meta.under{color:#e8a13c}
 .task-item.done .t-title{text-decoration:line-through;color:var(--muted)}
 .task-item .t-icon{
   flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);
@@ -1055,7 +1055,7 @@ function renderTaskNow() {
     b.textContent = task.title
     el.taskNow.append(b)
     const meta = document.createElement('span')
-    meta.className = task.pomos > task.est ? 'over' : ''
+    meta.className = task.pomos < task.est ? 'under' : ''
     meta.textContent = ' · 🍅 ' + task.pomos + '/' + task.est
     el.taskNow.append(meta)
     return
@@ -1150,7 +1150,7 @@ function renderTaskList() {
     title.className = 't-title'
     title.textContent = task.title
     const meta = document.createElement('span')
-    meta.className = 't-meta' + (task.pomos > task.est ? ' over' : '')
+    meta.className = 't-meta' + (task.pomos < task.est ? ' under' : '')
     meta.textContent = '🍅 ' + task.pomos + '/' + task.est
     pick.append(title, meta)
     const doneBtn = document.createElement('button')
